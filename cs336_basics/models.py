@@ -81,7 +81,7 @@ class RotaryPositionalEmbedding(nn.Module):
         self.max_seq_len = max_seq_len
 
         def _theta(i, k):
-            th =  i / (self.theta**((2*k - 2) / d_k))
+            th =  i / (self.theta**((2*k) / d_k))
             return torch.as_tensor(th, device=device)
         def _get_rotation_block(i, k):
             th = _theta(i, k)
@@ -96,17 +96,17 @@ class RotaryPositionalEmbedding(nn.Module):
 
         self.register_buffer("rotation_matrix", torch.zeros(self.max_seq_len, d_k // 2, 2, 2), persistent=False)
         for i in range(self.max_seq_len):
-            for k in range(int(d_k / 2)):
+            for k in range(d_k // 2):
                 self.rotation_matrix[i, k] = _get_rotation_block(i, k)
     
     def forward(self, x: torch.Tensor, token_positions: torch.Tensor):
         *prefix, seq_len, d_k = x.shape
 
-        assert seq_len == self.max_seq_len
+        assert seq_len <= self.max_seq_len
         assert d_k == self.d_k
 
-        x_pairs = x.view(*prefix, self.max_seq_len, self.d_k // 2, 2).unsqueeze(-1)
+        x_pairs = x.view(*prefix, seq_len, self.d_k // 2, 2).unsqueeze(-1)
         x_rot_pairs = (self.rotation_matrix[token_positions] @ x_pairs).squeeze(-1)  
         
-        return x_rot_pairs.reshape(*prefix, self.max_seq_len, self.d_k)
+        return x_rot_pairs.reshape(*prefix, seq_len, self.d_k)
 

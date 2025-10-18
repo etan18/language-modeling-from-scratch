@@ -28,21 +28,21 @@ def scaled_dot_product_attention(
     return torch.matmul(attention, value)
 
 class MultiheadAttention(nn.Module):
-    def __init__(self, d_model: int, num_heads: int):
+    def __init__(self, d_model: int, num_heads: int, rope=False, max_seq_len=None, theta=None):
         super().__init__()
 
         self.num_heads = num_heads
         self.d_k = d_model // self.num_heads
 
-        # self.W_q = nn.Parameter(torch.ones(num_heads*self.d_k, d_model))
-        # self.W_k = nn.Parameter(torch.ones(num_heads*self.d_k, d_model))
-        # self.W_v = nn.Parameter(torch.ones(num_heads*self.d_k, d_model))
-        # self.W_o = nn.Parameter(torch.ones(d_model, num_heads*self.d_k))
+        self.W_q = nn.Linear(num_heads*self.d_k, d_model, bias=False)
+        self.W_k = nn.Linear(num_heads*self.d_k, d_model, bias=False)
+        self.W_v = nn.Linear(num_heads*self.d_k, d_model, bias=False)
+        self.W_o = nn.Linear(d_model, num_heads*self.d_k, bias=False)
 
-        self.W_q = nn.Linear(num_heads*self.d_k, d_model)
-        self.W_k = nn.Linear(num_heads*self.d_k, d_model)
-        self.W_v = nn.Linear(num_heads*self.d_k, d_model)
-        self.W_o = nn.Linear(d_model, num_heads*self.d_k)
+        if rope:       
+            self.RoPE = RotaryPositionalEmbedding(theta=theta, d_k=self.d_k, max_seq_len=max_seq_len)
+        else:
+            self.RoPE = None
 
     def split_heads(self, x: torch.Tensor):
         batch_size, seq_len, d_model = x.size()
@@ -55,20 +55,28 @@ class MultiheadAttention(nn.Module):
         assert num_heads == self.num_heads
         assert d_k == self.d_k
 
-        return x.view(batch_size, seq_len, self.d_k*self.num_heads)
+        return x.reshape(batch_size, seq_len, self.d_k*self.num_heads)
 
     def forward(self, x: Float[torch.Tensor, "batch_size ... seq_len"], rope=False):
-        Q = self.split_heads(torch.matmul(self.W_q, x))
-        K = self.split_heads(torch.matmul(self.W_k, x))
-        V = self.split_heads(torch.matmul(self.W_v, x))
+        Q = self.split_heads(self.W_q(x))
+        K = self.split_heads(self.W_k(x))
+        V = self.split_heads(self.W_v(x))
 
-        batch_size, seq_len, num_heads, d_k = Q.size()
+        # swap num_heads and seq_len dims
+        Q = torch.transpose(Q, 1, 2)
+        K = torch.transpose(K, 1, 2)
+        V = torch.transpose(V, 1, 2)
 
-        if rope:            
-            pos_embeddings = RotaryPositionalEmbedding(10, self.d_k, seq_len)
-            Q = pos_embeddings(Q)
-            K = pos_embeddings(K)
+        batch_size, num_heads, seq_len, d_k = Q.size()
 
-        mask = torch.triu(torch.ones(seq_len, d_k, dtype=bool))
+        if self.RoPE:          
+            self.token_positions = torch.arange(0, seq_len, device=x.device).unsqueeze(0).unsqueeze(0)
+            Q = self.RoPE(Q,token_positions=self.token_positions)
+            K = self.RoPE(K,token_positions=self.token_positions)
+
+        mask = torch.tril(torch.ones(seq_len, seq_len, dtype=bool))
         attention = scaled_dot_product_attention(Q, K, V, mask=mask)
-        return torch.matmul(self.W_o, self.merge_heads(attention))
+
+        attention = torch.transpose(attention, 1, 2)
+
+        return self.W_o(self.merge_heads(attention))

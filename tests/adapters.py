@@ -149,10 +149,10 @@ def run_multihead_self_attention(
         implementation with the given QKV projection weights and input features.
     """
     multihead_attention = MultiheadAttention(d_model, num_heads)
-    multihead_attention.load_state_dict({'W_q': q_proj_weight, 
-                                         'W_k': k_proj_weight,
-                                         'W_v': v_proj_weight,
-                                         'W_o': o_proj_weight})
+    multihead_attention.load_state_dict({'W_q.weight': q_proj_weight, 
+                                         'W_k.weight': k_proj_weight,
+                                         'W_v.weight': v_proj_weight,
+                                         'W_o.weight': o_proj_weight})
     return multihead_attention(in_features)
 
 
@@ -193,12 +193,12 @@ def run_multihead_self_attention_with_rope(
         Float[Tensor, " ... sequence_length d_out"]: Tensor with the output of running your optimized, batched multi-headed attention
         implementation with the given QKV projection weights and input features.
     """
-    multihead_attention = MultiheadAttention(d_model, num_heads)
-    multihead_attention.load_state_dict({'W_q': q_proj_weight, 
-                                         'W_k': k_proj_weight,
-                                         'W_v': v_proj_weight,
-                                         'W_o': o_proj_weight})
-    return multihead_attention(in_features, rope=True)
+    multihead_attention = MultiheadAttention(d_model, num_heads, rope=True, max_seq_len=max_seq_len, theta=theta)
+    multihead_attention.load_state_dict({'W_q.weight': q_proj_weight, 
+                                         'W_k.weight': k_proj_weight,
+                                         'W_v.weight': v_proj_weight,
+                                         'W_o.weight': o_proj_weight})
+    return multihead_attention(in_features)
 
 
 def run_rope(
