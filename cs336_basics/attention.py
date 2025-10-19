@@ -4,7 +4,7 @@ from jaxtyping import Float, Bool
 
 import torch
 import torch.nn as nn
-from cs336_basics.models import RotaryPositionalEmbedding
+from cs336_basics.models import RotaryPositionalEmbedding, RMSNorm, SwiGLU
 
 def softmax(v: torch.Tensor, dim):
     stable_v = torch.sub(v, torch.max(v, dim=dim, keepdim=True).values)
@@ -80,3 +80,23 @@ class MultiheadAttention(nn.Module):
         attention = torch.transpose(attention, 1, 2)
 
         return self.W_o(self.merge_heads(attention))
+
+class TransformerBlock(nn.Module):
+    def __init__(self, d_model, num_heads, d_ff, rope=False, theta=None, max_seq_len=None, device=None, dtype=None):
+        super().__init__()
+        kwargs = {'device': device, 'dtype': dtype}
+
+        self.RMS1 = RMSNorm(d_model=d_model)
+        self.MHSA = MultiheadAttention(d_model=d_model, num_heads=num_heads, rope=rope, theta=theta, max_seq_len=max_seq_len) # TODO: option for RoPE
+
+        self.RMS2 = RMSNorm(d_model=d_model)
+        self.FFN = SwiGLU(d_model=d_model, d_ff=d_ff)
+
+    def forward(self, x):
+        y = self.MHSA(self.RMS1(x))
+        y += x
+
+        out = self.FFN(self.RMS2(y))
+        out += y
+        
+        return out

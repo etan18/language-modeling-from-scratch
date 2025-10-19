@@ -11,7 +11,7 @@ from torch import Tensor
 
 from cs336_basics.tokenizer import train_bpe, Tokenizer
 from cs336_basics.models import RMSNorm, Linear, Embedding, SwiGLU, RotaryPositionalEmbedding
-from cs336_basics.attention import softmax, scaled_dot_product_attention, MultiheadAttention
+from cs336_basics.attention import softmax, scaled_dot_product_attention, MultiheadAttention, TransformerBlock
 
 def run_linear(
     d_in: int,
@@ -294,7 +294,32 @@ def run_transformer_block(
         Float[Tensor, "batch sequence_length d_model"] Tensor with the output of
         running the Transformer block on the input features while using RoPE.
     """
-    raise NotImplementedError
+    transformer_block = TransformerBlock(d_model, num_heads, d_ff, rope=True, theta=theta, max_seq_len=max_seq_len)
+    
+    transformer_block.MHSA = MultiheadAttention(
+        d_model=d_model, 
+        num_heads=num_heads, 
+        rope=True, 
+        max_seq_len=max_seq_len, 
+        theta=theta
+    )
+    
+    # Map the provided weights to your implementation's state dict format
+    state_dict = {
+        'MHSA.W_q.weight': weights['attn.q_proj.weight'],
+        'MHSA.W_k.weight': weights['attn.k_proj.weight'],
+        'MHSA.W_v.weight': weights['attn.v_proj.weight'],
+        'MHSA.W_o.weight': weights['attn.output_proj.weight'],
+        'RMS1.weights': weights['ln1.weight'],
+        'FFN.linear1.weights': weights['ffn.w1.weight'],
+        'FFN.linear2.weights': weights['ffn.w2.weight'],
+        'FFN.linear3.weights': weights['ffn.w3.weight'],
+        'RMS2.weights': weights['ln2.weight'],
+    }
+    
+    transformer_block.load_state_dict(state_dict)
+    
+    return transformer_block(in_features)
 
 
 def run_transformer_lm(
