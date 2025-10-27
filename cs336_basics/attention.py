@@ -4,7 +4,7 @@ from jaxtyping import Float, Bool
 
 import torch
 import torch.nn as nn
-from cs336_basics.models import RotaryPositionalEmbedding, RMSNorm, SwiGLU
+from cs336_basics.models import RotaryPositionalEmbedding, RMSNorm, SwiGLU, Embedding, Linear
 
 def softmax(v: torch.Tensor, dim):
     stable_v = torch.sub(v, torch.max(v, dim=dim, keepdim=True).values)
@@ -87,8 +87,7 @@ class TransformerBlock(nn.Module):
         kwargs = {'device': device, 'dtype': dtype}
 
         self.RMS1 = RMSNorm(d_model=d_model)
-        self.MHSA = MultiheadAttention(d_model=d_model, num_heads=num_heads, rope=rope, theta=theta, max_seq_len=max_seq_len) # TODO: option for RoPE
-
+        self.MHSA = MultiheadAttention(d_model=d_model, num_heads=num_heads, rope=rope, theta=theta, max_seq_len=max_seq_len)
         self.RMS2 = RMSNorm(d_model=d_model)
         self.FFN = SwiGLU(d_model=d_model, d_ff=d_ff)
 
@@ -98,5 +97,28 @@ class TransformerBlock(nn.Module):
 
         out = self.FFN(self.RMS2(y))
         out += y
-        
         return out
+
+class TransformerLM(nn.Module):
+    """
+    Follow our description of the embedding in Section 3.1.1
+    feed this into num_layers Transformer blocks,
+    and then pass that into the three output layers to obtain a distribution over the vocabulary.
+    """
+    def __init__(self, d_model, num_heads, d_ff, vocab_size, context_length, num_layers, rope=False, theta=None, device=None, dtype=None):
+        super().__init__()
+        kwargs = {'device': device, 'dtype': dtype}
+
+        self.embedding = Embedding(vocab_size, d_model, **kwargs)
+        self.transformer_blocks = nn.ModuleList([TransformerBlock(d_model, num_heads, d_ff, rope=rope, theta=theta, max_seq_len=context_length, **kwargs) for _ in range(num_layers)])
+        self.norm = RMSNorm(d_model, **kwargs)
+
+        self.output_embedding = Linear(d_model, vocab_size, **kwargs)
+    
+    def forward(self, x: torch.Tensor):
+        x = self.embedding(x)
+        for transformer_block in self.transformer_blocks:
+            x = transformer_block(x)
+        x = self.norm(x)
+        logits = self.output_embedding(x)
+        return logits

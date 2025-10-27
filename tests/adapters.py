@@ -11,7 +11,7 @@ from torch import Tensor
 
 from cs336_basics.tokenizer import train_bpe, Tokenizer
 from cs336_basics.models import RMSNorm, Linear, Embedding, SwiGLU, RotaryPositionalEmbedding
-from cs336_basics.attention import softmax, scaled_dot_product_attention, MultiheadAttention, TransformerBlock
+from cs336_basics.attention import softmax, scaled_dot_product_attention, MultiheadAttention, TransformerBlock, TransformerLM
 
 def run_linear(
     d_in: int,
@@ -304,7 +304,6 @@ def run_transformer_block(
         theta=theta
     )
     
-    # Map the provided weights to your implementation's state dict format
     state_dict = {
         'MHSA.W_q.weight': weights['attn.q_proj.weight'],
         'MHSA.W_k.weight': weights['attn.k_proj.weight'],
@@ -401,7 +400,28 @@ def run_transformer_lm(
         Float[Tensor, "batch_size sequence_length vocab_size"]: Tensor with the predicted unnormalized
         next-word distribution for each token.
     """
-    raise NotImplementedError
+    transformer = TransformerLM(d_model, num_heads, d_ff, vocab_size, context_length, num_layers, rope=True, theta=rope_theta)
+    state_dict = {
+        'embedding.weights': weights['token_embeddings.weight'],
+        'norm.weights': weights['ln_final.weight'],
+        'output_embedding.weights': weights['lm_head.weight'],
+    }
+    for i in range(num_layers):
+        layer_prefix = f'layers.{i}'
+        model_prefix = f'transformer_blocks.{i}'
+        
+        state_dict[f'{model_prefix}.MHSA.W_q.weight'] = weights[f'{layer_prefix}.attn.q_proj.weight']
+        state_dict[f'{model_prefix}.MHSA.W_k.weight'] = weights[f'{layer_prefix}.attn.k_proj.weight']
+        state_dict[f'{model_prefix}.MHSA.W_v.weight'] = weights[f'{layer_prefix}.attn.v_proj.weight']
+        state_dict[f'{model_prefix}.MHSA.W_o.weight'] = weights[f'{layer_prefix}.attn.output_proj.weight']
+        state_dict[f'{model_prefix}.RMS1.weights'] = weights[f'{layer_prefix}.ln1.weight']
+        state_dict[f'{model_prefix}.FFN.linear1.weights'] = weights[f'{layer_prefix}.ffn.w1.weight']
+        state_dict[f'{model_prefix}.FFN.linear2.weights'] = weights[f'{layer_prefix}.ffn.w2.weight']
+        state_dict[f'{model_prefix}.FFN.linear3.weights'] = weights[f'{layer_prefix}.ffn.w3.weight']
+        state_dict[f'{model_prefix}.RMS2.weights'] = weights[f'{layer_prefix}.ln2.weight']
+
+    transformer.load_state_dict(state_dict)
+    return transformer(in_indices)
 
 
 def run_rmsnorm(
