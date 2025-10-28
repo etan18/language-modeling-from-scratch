@@ -1,5 +1,5 @@
 import regex as re
-import os, pickle, itertools
+import os, pickle
 from collections import Counter, defaultdict
 
 def _pretokenize(text: str, special_tokens=None, skip_specials=False) -> list[str]:
