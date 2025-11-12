@@ -1,6 +1,5 @@
-import os
 import math
-from typing import Optional, BinaryIO, IO
+from typing import Optional
 from jaxtyping import Float, Bool
 
 import torch
@@ -85,6 +84,9 @@ def get_batch(x, batch_size, context_length, device=None):
 
     return (inputs, targets)
 
+def decode(prefix):
+    pass
+
 class AdamW(torch.optim.Optimizer):
     def __init__(self, params, lr: Float, betas: tuple[Float, Float]=(0.9, 0.999), eps: Float = 1e-8, weight_decay: Float = 1.0):
         if lr < 0:
@@ -121,17 +123,3 @@ class AdamW(torch.optim.Optimizer):
 
                 p.data -= alpha_t * (state.get('first_moment') / (torch.sqrt(state.get('second_moment')) + self.eps))
                 p.data -= self.alpha * self.weight_decay * p.data
-
-def save_checkpoint(model: torch.nn.Module, optimizer: torch.optim.Optimizer, iteration: int, out: str | os.PathLike | BinaryIO | IO[bytes]):
-    checkpoint = {
-        'model_state_dict': model.state_dict(),
-        'optimizer_state_dict': optimizer.state_dict(),
-        'iteration': iteration
-    }
-    torch.save(checkpoint, out)
-
-def load_checkpoint(src: str | os.PathLike | BinaryIO | IO[bytes], model: torch.nn.Module, optimizer: torch.optim.Optimizer):
-    checkpoint = torch.load(src)
-    model.load_state_dict(checkpoint['model_state_dict'])
-    optimizer.load_state_dict(checkpoint['optimizer_state_dict'])
-    return checkpoint['iteration']

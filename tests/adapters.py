@@ -11,7 +11,8 @@ from torch import Tensor
 
 from cs336_basics.tokenizer import train_bpe, Tokenizer
 from cs336_basics.modules import RMSNorm, Linear, Embedding, SwiGLU, RotaryPositionalEmbedding, MultiheadAttention, TransformerBlock, TransformerLM
-from cs336_basics.utils import softmax, scaled_dot_product_attention, cross_entropy_loss, AdamW, cosine_annealing_with_warmup, gradient_clipping, get_batch, load_checkpoint, save_checkpoint
+from cs336_basics.utils import softmax, scaled_dot_product_attention, cross_entropy_loss, AdamW, cosine_annealing_with_warmup, gradient_clipping, get_batch
+from cs336_basics.train import load_checkpoint, save_checkpoint
 
 def run_linear(
     d_in: int,
